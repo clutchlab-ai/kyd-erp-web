@@ -39,7 +39,15 @@ function wfNextStep(r){
 }
 function wfTime(at){const d=new Date(at);return at&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat(({zh:'zh-TW',en:'en-GB',km:'km-KH'})[lang]||'zh-TW',{timeZone:'Asia/Phnom_Penh',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(d):'—'}
 function workflowContext(r,inline=false){const n=wfNextStep(r),feedback=['returned','rejected'].includes(r.status)?[...(wfMeta(r).events||[])].reverse().find(e=>e.action===(r.status==='returned'?'return':'reject')):null;return `<div class="${inline?'flow-inline':'flow-context'} flow-context-${n.tone}"><span class="flow-context-label">${L('目前處理','Current handler','អ្នកដោះស្រាយបច្ចុប្បន្ន')}</span><strong>${esc(n.current)}</strong>${n.handlers?`<small>${L('可處理人','Eligible handlers','អ្នកមានសិទ្ធិដោះស្រាយ')}：${esc(n.handlers)}</small>`:''}<p class="flow-context-next">${esc(n.next)}</p>${feedback?.note?`<p class="flow-context-next"><strong>${L('處理意見','Decision note','មតិការសម្រេច')}</strong>${esc(feedback.note)}</p>`:''}</div>`}
-function workflowOpenButton(r){const n=wfNextStep(r);return button(n.label,n.action,`data-id="${esc(r.id)}"`,n.tone==='action')}
+function workflowOpenButton(r){
+ const n=wfNextStep(r),primary=button(n.label,n.action,`data-id="${esc(r.id)}"`,n.tone==='action');
+ if(n.action!=='edit-record')return primary;
+ const m=wfMeta(r),canSubmit=m.policyReady&&m.actions.includes('submit');
+ const label=canSubmit?L('核對並送審','Check and submit','ពិនិត្យ និងដាក់ស្នើ'):L('查看原單','View request','មើលសំណើដើម');
+ // Editing a draft is not submission. Keep the original request reachable so
+ // applicants can inspect its route, blockers and attachments before submitting.
+ return `<div class="button-row">${primary}${button(label,'view-record',`data-id="${esc(r.id)}"`,false)}</div>`;
+}
 function workflowSteps(meta,r){
  const stages=meta.route?.stages||[],editable=['draft','returned','withdrawn'].includes(r?.status),pending=['in_review','in_approval'].includes(r?.status),approved=r?.status==='approved';
  return `<ol class="workflow-steps"><li class="${editable?'current':r?.status==='void'?'':'done'}">${editable?L('申請人填寫／修改','Applicant completes / revises','អ្នកស្នើបំពេញ / កែ'):L('申請','Apply','ស្នើសុំ')}</li>${stages.length?stages.map((s,i)=>`<li class="${pending&&i===meta.step?'current':approved||pending&&meta.step>i?'done':''}"><strong>${s.type==='review'?L('複核','Review','ពិនិត្យ'):L('核准','Approve','អនុម័ត')+(i>1?' '+i:'')}</strong><small>${esc(wfRoleLabel(s.selector))}</small></li>`).join(''):`<li>${L('複核 → 核准（職務待設定）','Review → approval (roles not configured)','ពិនិត្យ → អនុម័ត (មិនទាន់កំណត់តួនាទី)')}</li>`}</ol>`
