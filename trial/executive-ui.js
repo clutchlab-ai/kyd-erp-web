@@ -1,7 +1,7 @@
 // Presentation uses only the authenticated, company-scoped dashboard response.
 function executiveReady(){return !!state.executive&&['admin','executive','ceo','chairman'].includes(state.session?.access?.dashboardMode||state.executive.mode)}
 function executiveLayout(){return state.session.user.role==='owner'?(route().dashboard==='chairman'?'chairman':'ceo'):state.session.access.dashboardMode==='chairman'?'chairman':'ceo'}
-function executiveName(mode){return mode==='chairman'?L('董事長總覽','Chairman overview','ទិដ្ឋភាពប្រធានក្រុមប្រឹក្សា'):L('總經理工作總覽','General manager overview','ទិដ្ឋភាពទូទៅនៃការងារអគ្គនាយក')}
+function executiveName(mode){if(trialIsAdvisor(state.session))return L('經營總覽','Business overview','ទិដ្ឋភាពទូទៅនៃអាជីវកម្ម');return mode==='chairman'?L('董事長總覽','Chairman overview','ទិដ្ឋភាពប្រធានក្រុមប្រឹក្សា'):L('總經理工作總覽','General manager overview','ទិដ្ឋភាពទូទៅនៃការងារអគ្គនាយក')}
 function executiveData(){return state.company?state.executive.companies.find(c=>c.company===state.company):state.executive.all}
 function executiveLink(view,extra={}){return href(view,{from:'dashboard',dashboard:executiveLayout(),...(state.company?{company:state.company}:{}),...extra})}
 function executiveBack(){return `<a class="dashboard-back" href="${href('home',{dashboard:executiveLayout(),...(state.company?{company:state.company}:{})})}">← ${L('返回管理總覽','Back to overview','ត្រឡប់ទៅទិដ្ឋភាពទូទៅ')}</a>`}

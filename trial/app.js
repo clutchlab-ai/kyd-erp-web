@@ -17,6 +17,7 @@ function trialWorkspaceName() {
   return L('KYD 試用區','KYD trial workspace','កន្លែងសាកល្បង KYD');
 }
 function trialLogin() {
+  trialSetReadOnly(null);
   document.documentElement.lang = ({zh:'zh-Hant', en:'en', km:'km'})[lang];
   $('#app').innerHTML = `<main class="login card"><div class="brand">KYD ERP</div>
     <h1>${trialWorkspaceName()}</h1><p class="sub">${L('使用分配給你的試用帳號與密碼登入。','Sign in with your assigned trial account and password.','សូមចូលដោយប្រើគណនី និងពាក្យសម្ងាត់សាកល្បងដែលបានផ្តល់ជូនអ្នក។')}</p>
@@ -24,31 +25,16 @@ function trialLogin() {
     <label>${t('密碼')}<input name="password" type="password" required autocomplete="current-password" maxlength="256"></label><div class="error" role="alert"></div><button class="primary">${t('登入')}</button></form>
     <div class="button-row">${languageSelect()}</div></main>`;
 }
-async function refreshTrialAdvisor(session, sequence) {
-  const data = await api('dashboard');
-  if (sequence !== generation) return false;
-  if (!Array.isArray(data.trialOverview?.companies)) throw new Error(L('總覽尚未載入。','Overview not available.','ទិដ្ឋភាពទូទៅមិនទាន់បានផ្ទុកទេ។'));
-  state.session = session;
-  state.trialOverview = data.trialOverview;
-  state.loading = false;
-  state.loadError = '';
-  render();
-  return true;
+function trialSetReadOnly(session) {
+  document.documentElement.toggleAttribute('data-trial-readonly',trialIsAdvisor(session));
 }
-function renderTrialAdvisor() {
-  const s = state.session;
-  document.documentElement.lang = ({zh:'zh-Hant', en:'en', km:'km'})[lang];
-  if (location.hash !== '#view=home') history.replaceState(null, '',location.pathname+'#view=home');
-  const fields=[
-    ['activeStaff',L('在職人數','Active staff','ចំនួនបុគ្គលិកកំពុងបម្រើការ')],
-    ['openRequests',L('辦理中申請','Open requests','សំណើកំពុងដំណើរការ')],
-    ['activeProjects',L('進行中工程','Active projects','គម្រោងកំពុងដំណើរការ')]
-  ];
-  const companies=state.trialOverview.companies;
-  const sections=companies.map(company=>`<section class="card"><h2>${esc(company.name || company.code)}</h2><dl class="trial-stats">${fields.map(([key,label])=>`<div><dt>${label}</dt><dd>${Number.isSafeInteger(company[key]) ? company[key] : '—'}</dd></div>`).join('')}</dl></section>`).join('');
-  $('#app').innerHTML=`<header class="trial-advisor-bar"><span>${trialWorkspaceName()}</span><strong>${esc(s.user.display_name)} · ${trialRoleLabel(s)}</strong>${languageSelect()}<button type="button" class="quiet" data-action="logout">${t('登出')}</button></header>
-    <main class="trial-advisor"><div class="trial-advisor-heading"><h1>${L('經營總覽','Business overview','ទិដ្ឋភាពទូទៅនៃអាជីវកម្ម')}</h1><button class="quiet" data-action="reload">${L('更新','Refresh','ធ្វើបច្ចុប្បន្នភាព')}</button></div>
-    ${sections || `<p>${L('目前沒有可查看的公司。','No companies available.','មិនមានក្រុមហ៊ុនដែលអាចមើលបានទេ។')}</p>`}</main>`;
+function trialOwnEmpty(view) {
+  if (!trialIsAdvisor(state.session) || state.session.user.employee_id) return '';
+  if (view==='my-payroll')
+    return title('我的薪資資料')+empty(L('目前沒有本人的薪資單。','There are no payslips for this account.','មិនមានប័ណ្ណប្រាក់ខែសម្រាប់គណនីនេះទេ។'));
+  if (view==='documents' && !state.attachments?.documents?.length)
+    return title('證件與合約')+empty(L('目前沒有可查看的證件或合約。','No documents or contracts are available.','មិនមានឯកសារ ឬកិច្ចសន្យាដែលអាចមើលបានទេ។'));
+  return '';
 }
 
 'use strict';
@@ -85,7 +71,7 @@ function clearPrivateWorkspace(){
 }
 function clearSessionCredential(){} // Replaced by the hosted adapter; local sessions use server cookies.
 function beginSessionChange(){generation++;workspaceAuthEpoch++;clearSessionCredential();clearPrivateWorkspace()}
-async function logoutWorkspace(){
+async function logoutWorkspace(){history.replaceState(null,'',location.pathname+'#view=home');
  const pending=api('logout',{}); // Capture the existing token and CSRF before clearing this device.
  beginSessionChange();login();
  try{await pending}catch(error){if(error.code!=='STALE_SESSION')flash(L('此裝置已登出；伺服器連線未完成。','Signed out on this device; the server could not be reached.','បានចេញនៅលើឧបករណ៍នេះ ប៉ុន្តែមិនអាចភ្ជាប់ម៉ាស៊ីនមេ។'))}
@@ -128,7 +114,6 @@ async function refresh(){
   if(sessionScope(state.session)!==sessionScope(s)){
    workspaceAuthEpoch++;clearPrivateWorkspace();state.loading=true;renderWorkspaceRecovery();
   }
-  if(trialIsAdvisor(s)) return await refreshTrialAdvisor(s,token);
   const monthContext=state.attendanceMonth,monthSequence=typeof attendanceMonthLoadSequence==='undefined'?null:attendanceMonthLoadSequence;
   const requests=[api('people'),api('payroll'),api('records'),shouldLoadDashboard(s)?api('dashboard'):Promise.resolve({companies:[]}),s.user.role==='owner'?api('accounts'):Promise.resolve({rows:[]}),s.user.role==='owner'?api('audit'):Promise.resolve({rows:[]}),api('configuration'),api('personnel'),api('engineering/people'),api('business/references'),api('attendance'),api('workflow'),api('positions'),api('performance'),api('permissions'),api('personnelops'),api('accounting'),api('staffing'),api('tasks'),api('attachments'),api('training'),monthContext&&s.companies.some(c=>c.code===monthContext.company)?api('attendance/month',{company:monthContext.company,month:monthContext.month},s.csrf):Promise.resolve(null)];
   const [p,w,r,d,a,u,c,personnel,engineers,references,attendance,workflow,positions,performance,permissions,personnelops,accounting,staffing,tasks,attachments,training,month]=await Promise.all(requests);
@@ -194,12 +179,12 @@ function empty(text='尚無紀錄',description='',action=''){return `<div class=
 function button(label,action,extra='',primary=true){return `<button class="${primary?'primary':''}" data-action="${action}" ${extra}>${esc(t(label))}</button>`}
 function stats(items){return `<div class="stats">${items.map(([label,value,sub=''])=>`<div class="stat"><div class="label">${esc(t(label))}</div><div class="value">${value}</div><small>${esc(t(sub))}</small></div>`).join('')}</div>`}
 function table(head,rows){return `<div class="card flush"><div class="table-wrap"><table><thead><tr>${head.map(h=>`<th>${esc(t(h))}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${head.length}"><div class="empty">${t('找不到資料')}</div></td></tr>`}</tbody></table></div></div>`}
-function render(){if(state.loading||state.loadError)return renderWorkspaceRecovery();if(!state.session)return login();if(trialIsAdvisor(state.session))return renderTrialAdvisor();document.documentElement.lang=({zh:'zh-Hant',en:'en',km:'km'})[lang];let r=route(),view=r.view||'home';if(view==='approval')view='approvals';if(view==='project')view='engineering';if(view==='suppliers')view='procurement';if(!modules.some(m=>m[0]===view))view='home';const user=state.session.user;if(r.company&&state.session.companies.some(c=>c.code===r.company))state.company=r.company;
+function render(){trialSetReadOnly(state.session);if(state.loading||state.loadError)return renderWorkspaceRecovery();if(!state.session)return login();document.documentElement.lang=({zh:'zh-Hant',en:'en',km:'km'})[lang];let r=route(),view=r.view||'home';if(view==='approval')view='approvals';if(view==='project')view='engineering';if(view==='suppliers')view='procurement';if(!modules.some(m=>m[0]===view))view='home';const user=state.session.user;if(r.company&&state.session.companies.some(c=>c.code===r.company))state.company=r.company;
  const selfProfile=view==='people'&&r.detail&&r.detail===user.employee_id;
  const views={engineering,customers:()=>businessParty('customer'),vendors:()=>kydProcurement('vendors'),files,approvals,overview:()=>executiveReady()?(route().tab?executiveDetail():executiveHome()):businessOverview(),home,people,finance,procurement:()=>kydProcurement('procurement'),projects:renderTasks,personal,documents:documentsFilesPage,pms:kydPmsBoundary,settings,attendance,performance:performancePage,changes:()=>r.tab==='mine'?kydOwnChanges():personnelOperationsPage(),training:renderTraining,payroll:()=>title('薪酬與社保')+`<p><a href="${href('changes')}">${L('新增調薪申請／查看異動進度 →','Salary change requests and progress →','សំណើកែប្រាក់ខែ និងវឌ្ឍនភាព →')}</a></p>`+payroll(),applications:myApplications,'my-payroll':()=>{const saved=state.payroll;try{state.payroll=saved.filter(p=>p.id===user.employee_id);return title('我的薪資資料')+payroll()}finally{state.payroll=saved}}};
  const personalInbox=view==='approvals'&&!!user.employee_id;
  const ownChanges=view==='changes'&&r.tab==='mine'&&!!user.employee_id;
- const content=canViewModule(view)||selfProfile||personalInbox||ownChanges||view==='pms'?views[view]():title(modules.find(m=>m[0]===view)[2])+empty(L('未授權此功能','Access not granted','មិនមានសិទ្ធិចូលមុខងារនេះ'),L('此功能需個別授權。','This function requires separate authorization.','មុខងារនេះត្រូវការសិទ្ធិដាច់ដោយឡែក។'));
+ const content=canViewModule(view)||selfProfile||personalInbox||ownChanges||view==='pms'?(trialOwnEmpty(view)||views[view]()):title(modules.find(m=>m[0]===view)[2])+empty(L('未授權此功能','Access not granted','មិនមានសិទ្ធិចូលមុខងារនេះ'),L('此功能需個別授權。','This function requires separate authorization.','មុខងារនេះត្រូវការសិទ្ធិដាច់ដោយឡែក។'));
  const menu=kydMenuEntries();const name=user.display_name?.trim()||user.email||roleName(user.role);$('#app').innerHTML=`<div class="layout"><aside class="sidebar"><div class="brand">KYD ERP<small>${trialWorkspaceName()}</small></div><nav class="nav" data-kyd-menu="true" aria-label="${t('工作首頁')}">${kydDesktopMenu(menu,view)}</nav><div class="sidebar-foot"><strong>${L('雲端工作平台','Cloud workspace','ប្រព័ន្ធការងារលើអ៊ីនធឺណិត')}</strong>${L('依帳號與公司授權使用','Account and company scoped access','ចូលតាមសិទ្ធិគណនី និងក្រុមហ៊ុន')}</div></aside><div class="main"><header class="topbar"><div class="left"><span class="mobile-brand">${trialWorkspaceName()}</span><span class="small-label">${L('作業公司','Work company','ក្រុមហ៊ុនការងារ')}</span>${state.session.companies.length>1?`<select id="company" aria-label="${L('作業公司','Work company','ក្រុមហ៊ុនការងារ')}"><option value="">${t('全部公司')}</option>${state.session.companies.map(c=>`<option value="${esc(c.code)}" ${state.company===c.code?'selected':''}>${esc(companyName(c.code))}</option>`).join('')}</select>`:`<strong>${esc(companyName(state.session.companies[0]?.code||''))}</strong>`}</div><div class="right">${noticeBell()}${languageSelect()}<button class="quiet" data-action="reload">${L('更新','Refresh','ធ្វើបច្ចុប្បន្នភាព')}</button><div class="account-chip"><div class="avatar">${esc(name.slice(0,1))}</div><div>${esc(name)}<small>${esc(trialRoleLabel(state.session))}</small></div></div><button class="quiet" data-action="logout">${t('登出')}</button></div></header><nav class="mobile-module-nav"><label>${t('功能選單')}<select id="module" aria-label="${t('功能選單')}">${kydMobileMenu(menu,view)}</select></label></nav><main class="content"><div class="crumb">KYD ERP / ${t(hrById(view)?'行政人事':'企業業務')} / ${moduleName(view,modules.find(m=>m[0]===view)[2])}</div>${state.session.needsPassword?`<div class="notice"><div><strong>${t('建立自己的登入密碼')}</strong><p>${t('請先設定密碼，再開始修改資料或開通員工帳號。')}</p></div>${button('設定密碼','password')}</div>`:''}${executiveReady()&&r.from==='dashboard'&&view!=='home'?executiveBack():''}${view==='home'?kydHrHomeLink()+workflowHome()+performanceHome()+trainingHome()+documentExpiryHome():''}${content}</main></div></div>`}
 function home(){if(executiveReady())return executiveHome();
  if(state.session.access?.capabilities&&!Object.entries(state.session.access.capabilities).some(([company,caps])=>(!state.company||state.company===company)&&caps.personnel?.includes('view'))){
@@ -240,7 +225,7 @@ function settings(){const user=state.session.user;let html=planSummary('settings
 function modal(label,inner){const d=$('#dialog');d.innerHTML=`<div class="dialog-head"><h2>${esc(t(label))}</h2><button class="quiet" data-action="close" aria-label="${t('關閉')}">×</button></div>${inner}`;d.showModal();enhanceForm(d.querySelector('form'))}
 const formEnd = (label)=>`<div class="error" role="alert"></div><div class="button-row"><button type="button" data-action="close">${t('取消')}</button><button class="primary">${label||t('儲存')}</button></div></form>`;
 const input = (label,name,value='',attrs='')=>`<label>${t(label)}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
-function writeReady(){if(state.session.needsPassword){flash(t('請先設定密碼，再開始修改資料或開通員工帳號。'));passwordForm();return false}return true}
+function writeReady(){if(trialIsAdvisor(state.session))return false;if(state.session.needsPassword){flash(t('請先設定密碼，再開始修改資料或開通員工帳號。'));passwordForm();return false}return true}
 function passwordForm(){const username=state.session.user.email||state.session.user.id;modal(state.session.needsPassword?'設定密碼':'修改密碼',`<form class="form" data-form="password">${!state.session.needsPassword?input('目前密碼','currentPassword','','type="password" required autocomplete="current-password"'):''}${input('新密碼','password','','type="password" required minlength="12" maxlength="256" autocomplete="new-password"')}${input('再次輸入新密碼','confirm','','type="password" required minlength="12" autocomplete="new-password"')}<div class="help">${L('使用至少 12 個字元。帳號為 ${esc(username)}。密碼由你自行設定，不會放在網頁或名冊中。','Use at least 12 characters. Your username is ${esc(username)}. Choose your own password.','ប្រើយ៉ាងតិច ១២ តួអក្សរ។ ឈ្មោះគណនីគឺ ${esc(username)}។ សូមកំណត់ពាក្យសម្ងាត់ដោយខ្លួនឯង។').replace('${esc(username)}',esc(username))}</div>${formEnd()}`)}
 function personForm(id){if(!writeReady())return;const p=state.people.find(x=>x.id===id);if(!p)return;modal('編輯任職資料',`<form class="form" data-form="person" data-id="${esc(p.id)}" data-revision="${p.revision}"><p>${esc(p.displayName)} · ${esc(companyName(p.companyCode))}</p>${input('部門','department',p.department,'readonly maxlength="100"')}${input('職務','position',p.position,'readonly maxlength="100"')}${personnelPicker('直屬主管','managerId','manager',p.managerId||'',p.id)}<fieldset><legend>${t('支援項目')}</legend>${['KY iCenter','Golden One'].map(v=>`<label class="check"><input type="checkbox" name="serviceProjects" value="${v}" ${p.serviceProjects?.includes(v)?'checked':''}>${v}</label>`).join('')}</fieldset><div class="help">${L('部門、職務、公司或薪資異動，請到人事異動申請。','Use Employment changes to change department, job, employer or salary.','ប្រើការផ្លាស់ប្តូរបុគ្គលិក ដើម្បីកែផ្នែក តួនាទី ក្រុមហ៊ុន ឬប្រាក់ខែ។')} <a href="${href('changes')}">${t('人事異動')} →</a></div>${formEnd()}`)}
 function recordForm(kind,existing=null){

@@ -1,11 +1,11 @@
-.trial-advisor-bar,.trial-advisor-heading{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
-.trial-advisor-bar{position:sticky;top:0;background:#fff;border-bottom:1px solid #d5dfe6;padding:12px max(1rem,calc((100vw - 68rem)/2));z-index:2}
-.trial-advisor-bar>span{font-weight:750;color:#06437b;margin-right:auto}
-.trial-advisor-bar #language{width:auto;max-width:100%}
-.trial-advisor{max-width:70rem;padding:1.5rem 1rem;margin:auto}
-.trial-advisor-heading{justify-content:space-between;margin-bottom:1.25rem}
-.trial-advisor-heading h1{margin:0}
-.trial-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr));gap:1rem;margin:1rem 0 0}
-.trial-stats dt{font-size:.875rem;color:#465e72}
-.trial-stats dd{font-size:1.75rem;font-weight:700;margin:4px 0 0}
-@media(max-width:540px){.trial-advisor-bar{gap:.5rem}.trial-advisor-bar strong{margin-left:auto}.trial-advisor-bar select{margin-right:auto}.trial-advisor{padding-top:1rem}}
+/* Advisor navigation, detail links, date/company filters and report queries stay interactive.
+   The API independently enforces the read-only boundary. */
+html[data-trial-readonly] button[data-action]:not([data-action="close"],[data-action="reload"],[data-action="logout"],[data-action="view-record"],[data-action="business-view"],[data-action="account-access"],[data-action="acc-export"],[data-action="attachment-download"]),
+html[data-trial-readonly] button[data-att]:not([data-att="filter"],[data-att="refresh"],[data-att="photo"]),
+html[data-trial-readonly] button[data-attflow]:not([data-attflow="detail"],[data-attflow="monthload"],[data-attflow="monthopen"]),
+html[data-trial-readonly] button[data-staff]:not([data-pay-operation],[data-staff="export"]),
+html[data-trial-readonly] button[data-pay-operation]:not([data-pay-operation="open"]),
+html[data-trial-readonly] button[data-hr-act]:not([data-hr-act="reload"]),
+html[data-trial-readonly] form:is([data-attachment-form],[data-leave-form],[data-hr-form],[data-form]):not([data-form="accounting"][data-kind="report"]) :is(button.primary,button[type="submit"]) {
+  display:none !important;
+}
